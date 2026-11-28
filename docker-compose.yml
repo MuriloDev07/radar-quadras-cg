@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: radar_quadras_db
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${POSTGRES_PORT: -5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - radar_network
+    healthcheck:
+      test: ["executable", "arg"]
+      interval: 15s
+      timeout: 30s
+      retries: 5
+      start_period: 5s
+    
+  api:
+    build:
+      context: ./backend
+      dockerfile: dockerfile
+    container_name: radar_quadras_api
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ;/backend:app
+    depends_on:
+      - db:
+          condition: service_healthy
+    networks:
+      - radar_network
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  volumes:
+    postgres_data:
+  
+  networks:
+    radar_network:
+      driver: bridge
