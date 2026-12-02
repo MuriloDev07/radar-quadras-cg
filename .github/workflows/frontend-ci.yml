@@ -1,0 +1,25 @@
+name: Front-end CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+    paths: ['frontend/**', '.github/workflows/frontend-ci.yml']
+  pull_request:
+    branches: [main]
+    paths: ['frontend/**', '.github/workflows/frontend-ci.yml']
+
+jobs:
+  validate-frontend:
+    name: Validate HTML & Vanilla JS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check JS syntax & HTML structure
+        run: |
+          test -s frontend/index.html || (echo "frontend/index.html ausente ou vazio" && exit 1)
+          find frontend -name "*.js" -exec node --check {} +
+          npx --yes htmlhint "frontend/**/*.html" --rules tag-pair,id-unique,src-not-empty,attr-no-duplication
