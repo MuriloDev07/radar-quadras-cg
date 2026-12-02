@@ -1,9 +1,13 @@
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, DateTime, Float, Integer, String, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+
+if TYPE_CHECKING:
+    from app.models.checkin import CheckIn
 
 
 class Court(Base):
@@ -14,7 +18,7 @@ class Court(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
-    neighborhood: Mapped[str] = mapped_column(String(80), nullable=False)
+    neighborhood: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     sport_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     latitude: Mapped[float] = mapped_column(Float, nullable=False)
     longitude: Mapped[float] = mapped_column(Float, nullable=False)
@@ -23,4 +27,10 @@ class Court(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
         nullable=False,
+    )
+
+    checkins: Mapped[list["CheckIn"]] = relationship(
+        "CheckIn",
+        back_populates="court",
+        cascade="all, delete-orphan",
     )
