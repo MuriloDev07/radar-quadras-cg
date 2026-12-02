@@ -8,11 +8,13 @@ from app.core.database import get_db
 from app.models.court import Court
 from app.schemas.checkin import CheckInCreate, CheckInResponse, CourtStatusResponse
 from app.schemas.court import CourtCreate, CourtResponse
-from app.services import checkin_service
+from app.schemas.report import ReportCreate, ReportResponse
+from app.services import checkin_service, report_service
 
 router = APIRouter(prefix="/courts", tags=["Quadras"])
 
 DbSession = Annotated[Session, Depends(get_db)]
+
 
 @router.post(
     "/",
@@ -39,6 +41,7 @@ def create_court(payload: CourtCreate, db: DbSession):
     db.refresh(new_court)
     return new_court
 
+
 @router.get(
     "/",
     response_model=list[CourtResponse],
@@ -60,6 +63,7 @@ def list_courts(
     courts = db.scalars(stmt).all()
     return courts
 
+
 @router.get(
     "/{court_id}",
     response_model=CourtResponse,
@@ -73,6 +77,7 @@ def get_court(court_id: int, db: DbSession):
             detail=f"Quadra com id {court_id} não encontrada."
         )
     return court
+
 
 @router.post(
     "/{court_id}/checkin",
@@ -89,6 +94,7 @@ def register_court_checkin(court_id: int, payload: CheckInCreate, db: DbSession)
         )
     return checkin_service.create_checkin(db=db, court_id=court_id, payload=payload)
 
+
 @router.get(
     "/{court_id}/status",
     response_model=CourtStatusResponse,
@@ -102,3 +108,51 @@ def read_court_status(court_id: int, db: DbSession):
             detail=f"Quadra com id {court_id} não encontrada.",
         )
     return checkin_service.get_court_status(db=db, court=court)
+
+
+@router.post(
+    "/{court_id}/reports",
+    response_model=ReportResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Reportar problema de infraestrutura em uma quadra",
+)
+def create_court_report(court_id: int, payload: ReportCreate, db: DbSession):
+    court = db.get(Court, court_id)
+    if not court:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Quadra com id {court_id} não encontrada.",
+        )
+    return report_service.create_report(db=db, court_id=court_id, payload=payload)
+
+
+@router.get(
+    "/{court_id}/reports",
+    response_model=list[ReportResponse],
+    summary="Listar problemas reportados em uma quadra",
+)
+def get_court_reports(
+    court_id: int,
+    db: DbSession,
+    include_resolved: bool = Query(
+        default=False, description="Incluir problemas já marcados como resolvidos"
+    ),
+):
+    court = db.get(Court, court_id)
+    if not court:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Quadra com id {court_id} não encontrada.",
+        )
+    return report_service.list_court_reports(
+        db=db, court_id=court_id, include_resolved=include_resolved
+    )
+
+
+@router.patch(
+    "/reports/{report_id}/resolve",
+    response_model=ReportResponse,
+    summary="Marcar um problema reportado como resolvido",
+)
+def resolve_court_report(report_id: int, db: DbSession):
+    return report_service.resolve_report(db=db, report_id=report_id)
