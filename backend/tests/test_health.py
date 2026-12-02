@@ -1,5 +1,7 @@
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
+from app.core.database import get_db
 from app.main import app
 
 client = TestClient(app)
@@ -13,3 +15,9 @@ def test_health_returns_ok():
         "service": "radar-quadras-api",
         "environment": "development",
     }
+
+def test_get_db_generator_yields_and_closes_session():
+    db_gen = get_db()
+    session = next(db_gen)
+    assert isinstance(session, Session)
+    db_gen.close()
