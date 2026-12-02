@@ -11,9 +11,9 @@ from app.models.report import Report  # noqa: F401
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
-    title=settings.PROJECT_NAME,
+    title=settings.APP_NAME,
     description="API para monitoramento em tempo real de quadras esportivas em Campina Grande.",
-    version=settings.VERSION
+    version=settings.VERSION,
 )
 
 app.add_middleware(
@@ -30,6 +30,6 @@ app.include_router(courts_router)
 def health_check():
     return {
         "status": "ok",
-        "service": "radar-quadras-api",
+        "service": settings.APP_NAME,
         "environment": settings.ENVIRONMENT,
     }
