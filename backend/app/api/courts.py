@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.court import Court
 from app.schemas.checkin import CheckInCreate, CheckInResponse, CourtStatusResponse
-from app.schemas.court import CourtCreate, CourtResponse
+from app.schemas.court import CourtCreate, CourtMapResponse, CourtResponse
 from app.schemas.report import ReportCreate, ReportResponse
 from app.services import checkin_service, report_service
 
@@ -62,6 +62,50 @@ def list_courts(
     stmt = stmt.order_by(Court.name.asc())
     courts = db.scalars(stmt).all()
     return courts
+
+
+@router.get(
+    "/map",
+    response_model=list[CourtMapResponse],
+    summary="Listar quadras com status em tempo real e contagem de alertas para o mapa",
+)
+def list_courts_for_map(
+    db: DbSession,
+    neighborhood: str | None = Query(default=None, description="Filtrar por bairro"),
+    sport_type: str | None = Query(default=None, description="Filtrar por modalidade"),
+):
+    stmt = select(Court)
+
+    if neighborhood:
+        stmt = stmt.where(Court.neighborhood.ilike(f"%{neighborhood.strip()}%"))
+    if sport_type:
+        stmt = stmt.where(Court.sport_type.ilike(f"%{sport_type.strip()}%"))
+
+    courts = db.scalars(stmt.order_by(Court.name)).all()
+
+    result: list[CourtMapResponse] = []
+    for court in courts:
+        court_status = checkin_service.get_court_status(db=db, court=court)
+        open_reports = report_service.list_court_reports(
+            db=db, court_id=court.id, include_resolved=False
+        )
+        result.append(
+            CourtMapResponse(
+                id=court.id,
+                name=court.name,
+                neighborhood=court.neighborhood,
+                sport_type=court.sport_type,
+                latitude=court.latitude,
+                longitude=court.longitude,
+                is_covered=court.is_covered,
+                created_at=court.created_at,
+                status=court_status.status,
+                active_players=court_status.active_players,
+                open_reports_count=len(open_reports),
+            )
+        )
+
+    return result
 
 
 @router.get(

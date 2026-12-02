@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -21,3 +22,9 @@ class CourtResponse(CourtBase):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CourtMapResponse(CourtResponse):
+    status: Literal["Livre", "Movimentado", "Lotado"]
+    active_players: int
+    open_reports_count: int
