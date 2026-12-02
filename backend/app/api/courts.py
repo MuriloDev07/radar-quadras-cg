@@ -6,7 +6,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.court import Court
+from app.schemas.checkin import CheckInCreate, CheckInResponse, CourtStatusResponse
 from app.schemas.court import CourtCreate, CourtResponse
+from app.services import checkin_service
 
 router = APIRouter(prefix="/courts", tags=["Quadras"])
 
@@ -71,3 +73,32 @@ def get_court(court_id: int, db: DbSession):
             detail=f"Quadra com id {court_id} não encontrada."
         )
     return court
+
+@router.post(
+    "/{court_id}/checkin",
+    response_model=CheckInResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Registrar check-in em um quadra (expira em 2 horas)",
+)
+def register_court_checkin(court_id: int, payload: CheckInCreate, db: DbSession):
+    court = db.get(Court, court_id)
+    if not court:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Quadra com id {court_id} não encontrada."
+        )
+    return checkin_service.create_checkin(db=db, court_id=court_id, payload=payload)
+
+@router.get(
+    "/{court_id}/status",
+    response_model=CourtStatusResponse,
+    summary="Consultar status e lotação atual de uma quadra",
+)
+def read_court_status(court_id: int, db: DbSession):
+    court = db.get(Court, court_id)
+    if not court:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Quadra com id {court_id} não encontrada.",
+        )
+    return checkin_service.get_court_status(db=db, court=court)
