@@ -1,0 +1,98 @@
+[
+  {
+    "name": "Quadra Poliesportiva da UEPB (Ginásio / Centro de Vivência)",
+    "neighborhood": "Bodocongó",
+    "sport_type": "basquete",
+    "latitude": -7.2108,
+    "longitude": -35.9145,
+    "is_covered": true
+  },
+  {
+    "name": "Quadra de Futsal do Parque da Criança",
+    "neighborhood": "Catolé",
+    "sport_type": "futsal",
+    "latitude": -7.2269,
+    "longitude": -35.8768,
+    "is_covered": false
+  },
+  {
+    "name": "Quadra de Basquete do Parque da Criança",
+    "neighborhood": "Catolé",
+    "sport_type": "basquete",
+    "latitude": -7.2274,
+    "longitude": -35.8772,
+    "is_covered": false
+  },
+  {
+    "name": "Quadra de Vôlei de Areia do Parque da Criança",
+    "neighborhood": "Catolé",
+    "sport_type": "volei",
+    "latitude": -7.2265,
+    "longitude": -35.8763,
+    "is_covered": false
+  },
+  {
+    "name": "Quadra Poliesportiva do Açude Velho",
+    "neighborhood": "Centro",
+    "sport_type": "futsal",
+    "latitude": -7.2232,
+    "longitude": -35.8851,
+    "is_covered": false
+  },
+  {
+    "name": "Quadra Comunitária da Praça da Bandeira",
+    "neighborhood": "Centro",
+    "sport_type": "basquete",
+    "latitude": -7.2181,
+    "longitude": -35.8837,
+    "is_covered": false
+  },
+  {
+    "name": "Quadra Poliesportiva do Parque Evaldo Cruz (Açude Novo)",
+    "neighborhood": "Centro",
+    "sport_type": "poliesportiva",
+    "latitude": -7.2216,
+    "longitude": -35.8886,
+    "is_covered": false
+  },
+  {
+    "name": "Quadra da Praça Coronel Antônio Pessoa (Prata)",
+    "neighborhood": "Prata",
+    "sport_type": "futsal",
+    "latitude": -7.2189,
+    "longitude": -35.8911,
+    "is_covered": false
+  },
+  {
+    "name": "Quadra Poliesportiva de Bodocongó (Praça do Trabalho)",
+    "neighborhood": "Bodocongó",
+    "sport_type": "futsal",
+    "latitude": -7.2165,
+    "longitude": -35.9102,
+    "is_covered": true
+  },
+  {
+    "name": "Quadra Poliesportiva do Alto Branco",
+    "neighborhood": "Alto Branco",
+    "sport_type": "volei",
+    "latitude": -7.2064,
+    "longitude": -35.8819,
+    "is_covered": true
+  },
+  {
+    "name": "Quadra Comunitária do José Pinheiro",
+    "neighborhood": "José Pinheiro",
+    "sport_type": "futsal",
+    "latitude": -7.2248,
+    "longitude": -35.8694,
+    "is_covered": false
+  },
+  {
+    "name": "Quadra Poliesportiva das Malvinas",
+    "neighborhood": "Malvinas",
+    "sport_type": "futsal",
+    "latitude": -7.2341,
+    "longitude": -35.9187,
+    "is_covered": true
+  }
+]
