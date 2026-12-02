@@ -6,6 +6,7 @@ from app.core.config import settings
 from app.core.database import Base, engine
 from app.models.checkin import CheckIn  # noqa: F401
 from app.models.court import Court  # noqa: F401
+from app.models.report import Report  # noqa: F401 
 
 Base.metadata.create_all(bind=engine)
 

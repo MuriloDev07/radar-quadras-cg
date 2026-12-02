@@ -8,6 +8,7 @@ from app.core.database import Base
 
 if TYPE_CHECKING:
     from app.models.checkin import CheckIn
+    from app.models.report import Report
 
 
 class Court(Base):
@@ -31,6 +32,12 @@ class Court(Base):
 
     checkins: Mapped[list["CheckIn"]] = relationship(
         "CheckIn",
+        back_populates="court",
+        cascade="all, delete-orphan",
+    )
+
+    reports: Mapped[list["Report"]] = relationship(
+        "Report",
         back_populates="court",
         cascade="all, delete-orphan",
     )
