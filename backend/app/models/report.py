@@ -15,8 +15,7 @@ class Report(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     court_id: Mapped[int] = mapped_column(
-        Integer,
-        ForeignKey("courts.id", ondelete="CASCADE")
+        Integer, ForeignKey("courts.id", ondelete="CASCADE")
     )
     category: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)

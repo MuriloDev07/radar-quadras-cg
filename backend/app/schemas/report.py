@@ -12,7 +12,7 @@ class ReportCreate(BaseModel):
         ...,
         min_length=5,
         max_length=300,
-        examples=["Dois refletores do lado norte estão queimados."]
+        examples=["Dois refletores do lado norte estão queimados."],
     )
 
 

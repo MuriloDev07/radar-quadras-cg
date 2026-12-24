@@ -32,9 +32,9 @@ def create_court(payload: CourtCreate, db: DbSession):
     if existing_court:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"A quadra '{payload.name}' já está cadastrada no bairro '{payload.neighborhood}'."
+            detail=f"A quadra '{payload.name}' já está cadastrada no bairro '{payload.neighborhood}'.", # noqa: E501
         )
-    
+
     new_court = Court(**payload.model_dump())
     db.add(new_court)
     db.commit()
@@ -49,8 +49,12 @@ def create_court(payload: CourtCreate, db: DbSession):
 )
 def list_courts(
     db: DbSession,
-    neighborhood: str | None = Query(default=None, description="Filtrar por bairro (ex: Catolé)"),
-    sport_type: str | None = Query(default=None, description="Filtrar por modalidade (ex: basquete)"),
+    neighborhood: str | None = Query(
+        default=None, description="Filtrar por bairro (ex: Catolé)"
+    ),
+    sport_type: str | None = Query(
+        default=None, description="Filtrar por modalidade (ex: basquete)"
+    ),
 ):
     stmt = select(Court)
 
@@ -118,7 +122,7 @@ def get_court(court_id: int, db: DbSession):
     if not court:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Quadra com id {court_id} não encontrada."
+            detail=f"Quadra com id {court_id} não encontrada.",
         )
     return court
 
@@ -134,7 +138,7 @@ def register_court_checkin(court_id: int, payload: CheckInCreate, db: DbSession)
     if not court:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Quadra com id {court_id} não encontrada."
+            detail=f"Quadra com id {court_id} não encontrada.",
         )
     return checkin_service.create_checkin(db=db, court_id=court_id, payload=payload)
 

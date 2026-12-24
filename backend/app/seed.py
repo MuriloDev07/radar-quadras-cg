@@ -12,6 +12,7 @@ from app.schemas.court import CourtCreate
 
 DEFAULT_SEED_FILE = Path(__file__).resolve().parent / "data" / "quadras_cg.json"
 
+
 def seed_courts(db: Session, seed_file: Path = DEFAULT_SEED_FILE) -> int:
     raw_items = json.loads(seed_file.read_text(encoding="utf-8"))
     inserted_count = 0
@@ -21,7 +22,8 @@ def seed_courts(db: Session, seed_file: Path = DEFAULT_SEED_FILE) -> int:
         exists = db.scalar(
             select(Court).where(
                 func.lower(Court.name) == validated.name.strip().lower(),
-                func.lower(Court.neighborhood) == validated.neighborhood.strip().lower(),
+                func.lower(Court.neighborhood)
+                == validated.neighborhood.strip().lower(),
             )
         )
         if not exists:
