@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Float, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, Integer, String, UniqueConstraint, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -15,6 +15,12 @@ class Court(Base):
     __tablename__ = "courts"
     __table_args__ = (
         UniqueConstraint("name", "neighborhood", name="uq_court_name_neighborhood"),
+        Index(
+            "ix_courts_neighborhood_sport_created",
+            "neighborhood", 
+            "sport_type", 
+            text("created_at DESC"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
