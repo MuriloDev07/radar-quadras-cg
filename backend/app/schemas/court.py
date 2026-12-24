@@ -5,7 +5,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class CourtBase(BaseModel):
-    name: str = Field(..., min_length=3, max_length=120, examples=["Quadra do Parque da Criança"])
+    name: str = Field(
+        ..., min_length=3, max_length=120, examples=["Quadra do Parque da Criança"]
+    )
     neighborhood: str = Field(..., min_length=2, max_length=80, examples=["Catolé"])
     sport_type: str = Field(..., min_length=2, max_length=50, examples=["basquete"])
     latitude: float = Field(..., ge=-90, le=90, examples=[-7.2246])

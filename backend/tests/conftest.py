@@ -11,8 +11,11 @@ from app.main import app
 
 def _get_test_data_base_url() -> str:
     url = make_url(settings.DATABASE_URL)
-    test_db_name = f"{url.database}_test" if not url.database.endswith("_test") else url.database
+    test_db_name = (
+        f"{url.database}_test" if not url.database.endswith("_test") else url.database
+    )
     return url.set(database=test_db_name).render_as_string(hide_password=False)
+
 
 def _ensure_test_database_exists(test_db_url: str) -> None:
     url = make_url(test_db_url)
@@ -29,17 +32,20 @@ def _ensure_test_database_exists(test_db_url: str) -> None:
 
     admin_engine.dispose()
 
+
 TEST_DATABASE_URL = _get_test_data_base_url()
 _ensure_test_database_exists(TEST_DATABASE_URL)
 
 engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
+
 @pytest.fixture(scope="session", autouse=True)
 def setup_database():
     Base.metadata.create_all(bind=engine)
     yield
     Base.metadata.drop_all(bind=engine)
+
 
 @pytest.fixture
 def db_session():
@@ -52,6 +58,7 @@ def db_session():
     session.close()
     transaction.rollback()
     connection.close()
+
 
 @pytest.fixture
 def client(db_session):

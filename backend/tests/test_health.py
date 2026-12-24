@@ -35,4 +35,6 @@ def test_cors_headers_for_allowed_origin(client):
         },
     )
     assert response.status_code == 200
-    assert response.headers.get("access-control-allow-origin") == "http://localhost:5500"
+    assert (
+        response.headers.get("access-control-allow-origin") == "http://localhost:5500"
+    )
