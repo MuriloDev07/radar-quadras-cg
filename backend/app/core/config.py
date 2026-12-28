@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     VERSION: str = "0.1.0"
     ENVIRONMENT: str = "development"
     DATABASE_URL: str
+    REDIS_URL: str
     CORS_ORIGINS: list[str] = [
         "http://localhost:5500",
         "http://127.0.0.1:5500",
