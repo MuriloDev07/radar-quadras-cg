@@ -1,9 +1,13 @@
+import json
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status, Header
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from redis.asyncio import Redis
+
+from app.core.redis import get_redis
 from app.core.database import get_db
 from app.models.court import Court
 from app.schemas.checkin import CheckInCreate, CheckInResponse, CourtStatusResponse
@@ -73,11 +77,20 @@ def list_courts(
     response_model=list[CourtMapResponse],
     summary="Listar quadras com status em tempo real e contagem de alertas para o mapa",
 )
-def list_courts_for_map(
+async def list_courts_for_map(
     db: DbSession,
     neighborhood: str | None = Query(default=None, description="Filtrar por bairro"),
     sport_type: str | None = Query(default=None, description="Filtrar por modalidade"),
+    redis: Redis = Depends(get_redis),
 ):
+    n = neighborhood.strip().lower() if neighborhood else "all"
+    s = sport_type.strip().lower() if sport_type else "all"
+    cache_key = f"courts:map:{n}:{s}"
+    
+    cached = await redis.get(cache_key)
+    if cached is not None:
+        return json.loads(cached) 
+    
     stmt = select(Court)
 
     if neighborhood:
@@ -108,6 +121,8 @@ def list_courts_for_map(
                 open_reports_count=len(open_reports),
             )
         )
+    payload = json.dumps([item.model_dump(mode="json") for item in result])
+    await redis.set(cache_key, payload, ex=60)
 
     return result
 
@@ -133,14 +148,26 @@ def get_court(court_id: int, db: DbSession):
     status_code=status.HTTP_201_CREATED,
     summary="Registrar check-in em um quadra (expira em 2 horas)",
 )
-def register_court_checkin(court_id: int, payload: CheckInCreate, db: DbSession):
+async def register_court_checkin(court_id: int, payload: CheckInCreate, db: DbSession, redis: Redis = Depends(get_redis), idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+    if idempotency_key:
+        key = f"idempotency:checkin:{court_id}:{idempotency_key}"
+        locked = await redis.set(key, "PROCESSING", nx=True, ex=30)
+        if not locked:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Check-in já está sendo processado ou já foi registrado com esta Idempotency-Key."
+            )
+        
     court = db.get(Court, court_id)
     if not court:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Quadra com id {court_id} não encontrada.",
         )
-    return checkin_service.create_checkin(db=db, court_id=court_id, payload=payload)
+    checkin = checkin_service.create_checkin(db=db, court_id=court_id, payload=payload)
+    await redis.delete("courts:map:all:all")
+
+    return checkin
 
 
 @router.get(
@@ -164,14 +191,26 @@ def read_court_status(court_id: int, db: DbSession):
     status_code=status.HTTP_201_CREATED,
     summary="Reportar problema de infraestrutura em uma quadra",
 )
-def create_court_report(court_id: int, payload: ReportCreate, db: DbSession):
+async def create_court_report(court_id: int, payload: ReportCreate, db: DbSession, redis: Redis = Depends(get_redis), idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+    if idempotency_key:
+        key = f"idempontecy:reports:{court_id}:{idempotency_key}"
+        locked = await redis.set(key, "PROCESSING", nx=True, ex=30)
+        if not locked:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Report já está sendo processado ou já foi registrado com esta Idempotency-Key."
+            )
+
     court = db.get(Court, court_id)
     if not court:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Quadra com id {court_id} não encontrada.",
         )
-    return report_service.create_report(db=db, court_id=court_id, payload=payload)
+    report = report_service.create_report(db=db, court_id=court_id, payload=payload)
+    await redis.delete("courts:map:all:all")
+
+    return report
 
 
 @router.get(
