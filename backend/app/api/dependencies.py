@@ -1,6 +1,7 @@
+from fastapi import Depends, Header, HTTPException, Request, status
 from redis.asyncio import Redis
+
 from app.core.redis import get_redis
-from fastapi import Request, status, HTTPException, Depends, Header
 
 
 def rate_limit(limit: int, window: int, scope: str):
@@ -14,18 +15,26 @@ def rate_limit(limit: int, window: int, scope: str):
         if count > limit:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Muitas requisições. Tente novamente em instantes."
+                detail="Muitas requisições. Tente novamente em instantes.",
             )
+
     return _check_rate_limit
 
+
 def idempotency_guard(scope: str, ttl: int = 30):
-    async def _check_idempotency(court_id: int, redis: Redis = Depends(get_redis), idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+    async def _check_idempotency(
+        court_id: int,
+        redis: Redis = Depends(get_redis),
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ):
         if idempotency_key:
             key = f"idempotency:{scope}:{court_id}:{idempotency_key}"
             locked = await redis.set(key, "PROCESSING", nx=True, ex=ttl)
             if not locked:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=f"{scope.capitalize()} já está sendo processado ou já foi registrado com esta Idempotency-Key."
+                    detail=f"{scope.capitalize()} já está sendo processado "
+                    "ou já foi registrado com esta Idempotency-Key.",
                 )
+
     return _check_idempotency
