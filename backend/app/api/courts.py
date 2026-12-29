@@ -1,13 +1,14 @@
 import json
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status, Header
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from redis.asyncio import Redis
-
 from app.core.redis import get_redis
+from app.api.dependencies import idempotency_guard, rate_limit
+
 from app.core.database import get_db
 from app.models.court import Court
 from app.schemas.checkin import CheckInCreate, CheckInResponse, CourtStatusResponse
@@ -26,7 +27,7 @@ DbSession = Annotated[Session, Depends(get_db)]
     status_code=status.HTTP_201_CREATED,
     summary="Cadastrar uma nova quadra",
 )
-def create_court(payload: CourtCreate, db: DbSession):
+async def create_court(payload: CourtCreate, db: DbSession, redis: Redis = Depends(get_redis)):
     existing_court = db.scalar(
         select(Court).where(
             Court.name.ilike(payload.name.strip()),
@@ -42,6 +43,7 @@ def create_court(payload: CourtCreate, db: DbSession):
     new_court = Court(**payload.model_dump())
     db.add(new_court)
     db.commit()
+    await redis.delete("courts:map:all:all")
     db.refresh(new_court)
     return new_court
 
@@ -147,17 +149,9 @@ def get_court(court_id: int, db: DbSession):
     response_model=CheckInResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Registrar check-in em um quadra (expira em 2 horas)",
+    dependencies=[Depends(idempotency_guard(scope="checkin", ttl=30))],
 )
-async def register_court_checkin(court_id: int, payload: CheckInCreate, db: DbSession, redis: Redis = Depends(get_redis), idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
-    if idempotency_key:
-        key = f"idempotency:checkin:{court_id}:{idempotency_key}"
-        locked = await redis.set(key, "PROCESSING", nx=True, ex=30)
-        if not locked:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Check-in já está sendo processado ou já foi registrado com esta Idempotency-Key."
-            )
-        
+async def register_court_checkin(court_id: int, payload: CheckInCreate, db: DbSession, redis: Redis = Depends(get_redis)):
     court = db.get(Court, court_id)
     if not court:
         raise HTTPException(
@@ -190,17 +184,12 @@ def read_court_status(court_id: int, db: DbSession):
     response_model=ReportResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Reportar problema de infraestrutura em uma quadra",
+    dependencies=[
+    Depends(rate_limit(limit=5, window=60, scope="reports")),
+    Depends(idempotency_guard(scope="reports", ttl=30)),
+]
 )
-async def create_court_report(court_id: int, payload: ReportCreate, db: DbSession, redis: Redis = Depends(get_redis), idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
-    if idempotency_key:
-        key = f"idempontecy:reports:{court_id}:{idempotency_key}"
-        locked = await redis.set(key, "PROCESSING", nx=True, ex=30)
-        if not locked:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Report já está sendo processado ou já foi registrado com esta Idempotency-Key."
-            )
-
+async def create_court_report(court_id: int, payload: ReportCreate, db: DbSession, redis: Redis = Depends(get_redis)):
     court = db.get(Court, court_id)
     if not court:
         raise HTTPException(
@@ -241,5 +230,7 @@ def get_court_reports(
     response_model=ReportResponse,
     summary="Marcar um problema reportado como resolvido",
 )
-def resolve_court_report(report_id: int, db: DbSession):
-    return report_service.resolve_report(db=db, report_id=report_id)
+async def resolve_court_report(report_id: int, db: DbSession, redis: Redis = Depends(get_redis)):
+    report = report_service.resolve_report(db=db, report_id=report_id)
+    await redis.delete("courts:map:all:all")
+    return report
