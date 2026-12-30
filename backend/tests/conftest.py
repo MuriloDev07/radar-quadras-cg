@@ -1,5 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
+from redis import Redis as SyncRedis
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
@@ -72,3 +73,12 @@ def client(db_session):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def clear_redis():
+    r = SyncRedis.from_url(settings.REDIS_URL, decode_responses=True)
+    r.flushdb()
+    yield r
+    r.flushdb()
+    r.close()

@@ -1,10 +1,14 @@
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import idempotency_guard, rate_limit
 from app.core.database import get_db
+from app.core.redis import get_redis
 from app.models.court import Court
 from app.schemas.checkin import CheckInCreate, CheckInResponse, CourtStatusResponse
 from app.schemas.court import CourtCreate, CourtMapResponse, CourtResponse
@@ -22,7 +26,9 @@ DbSession = Annotated[Session, Depends(get_db)]
     status_code=status.HTTP_201_CREATED,
     summary="Cadastrar uma nova quadra",
 )
-def create_court(payload: CourtCreate, db: DbSession):
+async def create_court(
+    payload: CourtCreate, db: DbSession, redis: Redis = Depends(get_redis)
+):
     existing_court = db.scalar(
         select(Court).where(
             Court.name.ilike(payload.name.strip()),
@@ -32,12 +38,13 @@ def create_court(payload: CourtCreate, db: DbSession):
     if existing_court:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"A quadra '{payload.name}' já está cadastrada no bairro '{payload.neighborhood}'.", # noqa: E501
+            detail=f"A quadra '{payload.name}' já está cadastrada no bairro '{payload.neighborhood}'.",  # noqa: E501
         )
 
     new_court = Court(**payload.model_dump())
     db.add(new_court)
     db.commit()
+    await redis.delete("courts:map:all:all")
     db.refresh(new_court)
     return new_court
 
@@ -73,11 +80,20 @@ def list_courts(
     response_model=list[CourtMapResponse],
     summary="Listar quadras com status em tempo real e contagem de alertas para o mapa",
 )
-def list_courts_for_map(
+async def list_courts_for_map(
     db: DbSession,
     neighborhood: str | None = Query(default=None, description="Filtrar por bairro"),
     sport_type: str | None = Query(default=None, description="Filtrar por modalidade"),
+    redis: Redis = Depends(get_redis),
 ):
+    n = neighborhood.strip().lower() if neighborhood else "all"
+    s = sport_type.strip().lower() if sport_type else "all"
+    cache_key = f"courts:map:{n}:{s}"
+
+    cached = await redis.get(cache_key)
+    if cached is not None:
+        return json.loads(cached)
+
     stmt = select(Court)
 
     if neighborhood:
@@ -108,6 +124,8 @@ def list_courts_for_map(
                 open_reports_count=len(open_reports),
             )
         )
+    payload = json.dumps([item.model_dump(mode="json") for item in result])
+    await redis.set(cache_key, payload, ex=60)
 
     return result
 
@@ -132,15 +150,24 @@ def get_court(court_id: int, db: DbSession):
     response_model=CheckInResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Registrar check-in em um quadra (expira em 2 horas)",
+    dependencies=[Depends(idempotency_guard(scope="checkin", ttl=30))],
 )
-def register_court_checkin(court_id: int, payload: CheckInCreate, db: DbSession):
+async def register_court_checkin(
+    court_id: int,
+    payload: CheckInCreate,
+    db: DbSession,
+    redis: Redis = Depends(get_redis),
+):
     court = db.get(Court, court_id)
     if not court:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Quadra com id {court_id} não encontrada.",
         )
-    return checkin_service.create_checkin(db=db, court_id=court_id, payload=payload)
+    checkin = checkin_service.create_checkin(db=db, court_id=court_id, payload=payload)
+    await redis.delete("courts:map:all:all")
+
+    return checkin
 
 
 @router.get(
@@ -163,15 +190,27 @@ def read_court_status(court_id: int, db: DbSession):
     response_model=ReportResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Reportar problema de infraestrutura em uma quadra",
+    dependencies=[
+        Depends(rate_limit(limit=5, window=60, scope="reports")),
+        Depends(idempotency_guard(scope="reports", ttl=30)),
+    ],
 )
-def create_court_report(court_id: int, payload: ReportCreate, db: DbSession):
+async def create_court_report(
+    court_id: int,
+    payload: ReportCreate,
+    db: DbSession,
+    redis: Redis = Depends(get_redis),
+):
     court = db.get(Court, court_id)
     if not court:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Quadra com id {court_id} não encontrada.",
         )
-    return report_service.create_report(db=db, court_id=court_id, payload=payload)
+    report = report_service.create_report(db=db, court_id=court_id, payload=payload)
+    await redis.delete("courts:map:all:all")
+
+    return report
 
 
 @router.get(
@@ -202,5 +241,9 @@ def get_court_reports(
     response_model=ReportResponse,
     summary="Marcar um problema reportado como resolvido",
 )
-def resolve_court_report(report_id: int, db: DbSession):
-    return report_service.resolve_report(db=db, report_id=report_id)
+async def resolve_court_report(
+    report_id: int, db: DbSession, redis: Redis = Depends(get_redis)
+):
+    report = report_service.resolve_report(db=db, report_id=report_id)
+    await redis.delete("courts:map:all:all")
+    return report
