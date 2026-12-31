@@ -6,8 +6,10 @@
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=for-the-badge&logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white)
 ![Pytest](https://img.shields.io/badge/Pytest-100%25%20Coverage-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)
+![Ruff](https://img.shields.io/badge/Ruff-Pre--commit-D7FF64?style=for-the-badge&logo=ruff&logoColor=black)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![Leaflet](https://img.shields.io/badge/Leaflet.js-Interactive%20Map-199900?style=for-the-badge&logo=leaflet&logoColor=white)
 
@@ -27,13 +29,16 @@ Recreational basketball, futsal, and volleyball players frequently waste time tr
 
 ### 📌 Project Status
 
-* **Back-end (REST API — MVP):** ✅ **Completed** — Full CRUD for courts, 2-hour TTL check-ins, dynamic occupancy calculation, infrastructure reporting workflow, idempotent CLI database seeder, CORS configuration, GitHub Actions CI, and **100% automated test coverage**.
+* **Back-end (REST API — MVP):** ✅ **Completed** — Full CRUD for courts, 2-hour TTL check-ins, dynamic occupancy calculation, infrastructure reporting workflow, idempotent CLI database seeder, CORS configuration, and **Redis robustness layer** (Cache-Aside, cache invalidation, idempotency guards, and rate limiting).
+* **Quality, CI & Testing:** ✅ **Completed** — GitHub Actions CI running PostgreSQL 16 + Redis 7 services, automated linting/formatting via **Ruff + `pre-commit`**, and **100% automated test coverage** (`22 passed`).
 * **Seed Dataset (Campina Grande Courts):** ✅ **Ready** — Initial dataset with 12 real public sports courts in Campina Grande (`UEPB`, `Parque da Criança`, `Açude Velho`, `Praça da Bandeira`, etc.) and idempotent seeding utility.
 * **Front-end (Interactive Leaflet.js Map):** 🚧 **In Progress** — API contracts, consolidated map endpoint (`GET /courts/map`), and handoff integration guide ready for UI binding.
 
 ### ✨ Key Features (MVP)
 
-* **Consolidated Map View & Filters:** Georeferenced court listing with neighborhood and sport-type filters, delivering coordinates, occupancy status, and active alert counts in a single API call (`GET /courts/map`) to prevent $N+1$ requests.
+* **Consolidated Map View & Cache-Aside (`GET /courts/map`):** Georeferenced court listing with neighborhood and sport-type filters, delivering coordinates, occupancy status, and active alert counts in a single API call to prevent $N+1$ requests. Cached in **Redis** with normalized keys (`courts:map:{neighborhood}:{sport_type}`), a 60s TTL, and automatic invalidation (`DEL`) on write operations.
+* **Idempotency & Concurrency Protection:** Reusable FastAPI dependency (`idempotency_guard`) leveraging `Idempotency-Key` headers and Redis `SET NX EX` to prevent duplicate check-ins and reports (`409 Conflict`).
+* **Rate Limiting (Fixed Window):** Reusable FastAPI dependency (`rate_limit`) using Redis `INCR` + `EXPIRE` (`5 req / 60s` per IP) to protect report creation from abuse (`429 Too Many Requests`).
 * **Frictionless 2-Hour Check-ins:** Players check in with just a nickname and player count (no account registration required). Check-ins automatically expire after **2 hours**, and active duplicate check-ins on the same court are prevented (`409 Conflict`).
 * **Real-Time Occupancy Status:** Automatically classifies each court based on active players:
   * `Livre` (Free — `0` active players)
@@ -44,9 +49,9 @@ Recreational basketball, futsal, and volleyball players frequently waste time tr
 ### 🛠️ Tech Stack
 
 * **Back-end:** Python 3.12, FastAPI, SQLAlchemy 2.0, Pydantic v2, Pydantic Settings
-* **Database:** PostgreSQL 16
+* **Database & Cache:** PostgreSQL 16, Redis 7 (`redis.asyncio`)
 * **Infrastructure & CI/CD:** Docker, Docker Compose, GitHub Actions
-* **Quality & Testing:** Pytest (`100%` coverage against isolated PostgreSQL test database), Ruff
+* **Quality & Testing:** Pytest (`100%` coverage against isolated PostgreSQL & Redis services), Ruff, `pre-commit`
 * **Front-end:** HTML5, CSS3, Vanilla JavaScript (ES6+), Leaflet.js
 
 ### 📁 Repository Structure
@@ -55,18 +60,23 @@ Recreational basketball, futsal, and volleyball players frequently waste time tr
 radar-quadras-cg/
 ├── .github/
 │   └── workflows/
-│       └── backend-ci.yml                  # CI pipeline (Ruff + Pytest + PostgreSQL)
+│       └── backend-ci.yml                  # CI pipeline (Ruff + Pytest + Postgres + Redis)
+├── .pre-commit-config.yaml                 # Pre-commit hooks (ruff --fix & ruff-format)
 ├── backend/                                # FastAPI REST API & business logic
 │   ├── app/
-│   │   ├── api/courts.py                   # Courts, map, check-in, and report endpoints
-│   │   ├── core/                           # Typed settings (CORS/env) & DB session setup
+│   │   ├── api/
+│   │   │   ├── courts.py                   # Courts, map, check-in, and report endpoints
+│   │   │   └── dependencies.py             # Reusable rate_limit & idempotency_guard
+│   │   ├── core/                           # Typed settings (CORS/env), DB & Redis setup
 │   │   ├── data/quadras_cg.json            # Real Campina Grande courts dataset
 │   │   ├── models/                         # SQLAlchemy 2.0 relational models
 │   │   ├── schemas/                        # Pydantic v2 validation & response contracts
 │   │   ├── services/                       # Occupancy, TTL expiration, and report services
-│   │   ├── main.py                         # FastAPI entrypoint & CORSMiddleware
+│   │   ├── main.py                         # FastAPI entrypoint, lifespan & CORSMiddleware
 │   │   └── seed.py                         # Idempotent CLI database seeder
 │   ├── tests/                              # Automated Pytest suite (100% coverage)
+│   │   ├── conftest.py                     # DB transaction rollback & Redis flushdb fixtures
+│   │   └── test_redis.py                   # Cache-Aside, invalidation, idempotency & rate limit
 │   ├── Dockerfile
 │   ├── README.md                           # Detailed Back-end architecture documentation
 │   └── requirements.txt
@@ -74,7 +84,7 @@ radar-quadras-cg/
 │   └── README.md                           # Front-end structure & setup guide
 ├── docs/                                   # Technical docs & API handoff guide
 │   └── guia_integracao_frontend.md         # REST contracts & integration guide
-├── docker-compose.yml                      # API & PostgreSQL container orchestration
+├── docker-compose.yml                      # API, PostgreSQL & Redis orchestration
 ├── .env.example                            # Environment variables template
 └── README.md
 ```
@@ -101,9 +111,12 @@ docker compose exec api python -m app.seed
 * **Interactive Swagger UI:** `http://localhost:8000/docs`
 * **Consolidated Map Endpoint:** `http://localhost:8000/courts/map`
 
-#### 3. Run Linter & Automated Tests
+#### 3. Run Linter, Pre-commit & Automated Tests
 ```bash
-docker compose exec api ruff check .
+# Run lint & format checks
+pre-commit run --all-files
+
+# Run tests with coverage inside Docker
 docker compose exec api pytest -v --cov=app --cov-report=term-missing
 ```
 
@@ -112,7 +125,7 @@ docker compose exec api pytest -v --cov=app --cov-report=term-missing
 * **Back-end Documentation:** [`backend/README.md`](backend/README.md)
 * **Front-end Documentation:** [`frontend/README.md`](frontend/README.md)
 * **API Integration & Handoff Guide:** [`docs/guia_integracao_frontend.md`](docs/guia_integracao_frontend.md)
-* **Git Workflow:** Feature branches from `main` (`feat/*`, `fix/*`, `docs/*`, `test/*`), Conventional Commits, and Pull Requests validated via GitHub Actions CI.
+* **Git Workflow:** Feature branches from `main` (`feat/*`, `fix/*`, `docs/*`, `test/*`), Conventional Commits, automated `pre-commit` hooks, and Pull Requests validated via GitHub Actions CI.
 
 <p align="right">(<a href="#top">Back to top</a>)</p>
 
@@ -128,13 +141,16 @@ Quem joga basquete, futsal ou vôlei de forma recreativa frequentemente perde te
 
 ### 📌 Status do Projeto
 
-* **Back-end (API REST — MVP):** ✅ **Concluído** — CRUD completo de quadras, check-ins temporais de 2h, cálculo dinâmico de lotação, fluxo de alertas de infraestrutura, script CLI idempotente de seed, configuração de CORS, CI no GitHub Actions e **100% de cobertura de testes automatizados**.
+* **Back-end (API REST — MVP):** ✅ **Concluído** — CRUD completo de quadras, check-ins temporais de 2h, cálculo dinâmico de lotação, fluxo de alertas de infraestrutura, script CLI idempotente de seed, configuração de CORS e **camada de robustez com Redis** (Cache-Aside, invalidação de cache, idempotência e rate limiting).
+* **Qualidade, CI e Testes:** ✅ **Concluído** — CI no GitHub Actions com PostgreSQL 16 + Redis 7, lint/formatação automatizados com **Ruff + `pre-commit`** e **100% de cobertura de testes automatizados** (`22 passed`).
 * **Base de Dados & Seed (Quadras de CG):** ✅ **Pronto** — Dataset inicial com 12 quadras reais de Campina Grande (`UEPB`, `Parque da Criança`, `Açude Velho`, `Praça da Bandeira`, etc.) e utilitário idempotente de carga.
 * **Front-end (Mapa Interativo Leaflet.js):** 🚧 **Em Desenvolvimento** — Contratos da API, endpoint consolidado do mapa (`GET /courts/map`) e guia de integração concluídos para conexão com a interface.
 
 ### ✨ Funcionalidades Principais (MVP)
 
-* **Mapa Consolidado e Filtros:** Listagem georreferenciada com filtros por bairro e modalidade, entregando coordenadas, status de lotação e contagem de alertas abertos em uma única chamada (`GET /courts/map`) para evitar requisições $N+1$.
+* **Mapa Consolidado e Cache-Aside (`GET /courts/map`):** Listagem georreferenciada com filtros por bairro e modalidade, entregando coordenadas, status de lotação e contagem de alertas abertos em uma única chamada para evitar requisições $N+1$. Armazenado em cache no **Redis** com chaves normalizadas (`courts:map:{neighborhood}:{sport_type}`), TTL de 60s e invalidação automática (`DEL`) após operações de escrita.
+* **Idempotência e Proteção contra Concorrência:** *Dependency* reutilizável no FastAPI (`idempotency_guard`) utilizando o header `Idempotency-Key` e `SET NX EX` no Redis para evitar check-ins e reportes duplicados (`409 Conflict`).
+* **Rate Limiting (Fixed Window):** *Dependency* reutilizável no FastAPI (`rate_limit`) utilizando `INCR` + `EXPIRE` no Redis (`5 req / 60s` por IP) para proteger a criação de alertas contra abuso (`429 Too Many Requests`).
 * **Check-in Rápido (Validade de 2 Horas):** Registro de presença informando apenas apelido e quantidade de jogadores (sem necessidade de criar conta). Os check-ins expiram automaticamente após **2 horas** e possuem bloqueio contra duplicidade ativa na mesma quadra (`409 Conflict`).
 * **Status de Lotação em Tempo Real:** Classificação automática com base na soma de jogadores ativos:
   * `Livre` (`0` jogadores ativos)
@@ -145,9 +161,9 @@ Quem joga basquete, futsal ou vôlei de forma recreativa frequentemente perde te
 ### 🛠️ Stack Tecnológica
 
 * **Back-end:** Python 3.12, FastAPI, SQLAlchemy 2.0, Pydantic v2, Pydantic Settings
-* **Banco de Dados:** PostgreSQL 16
+* **Banco de Dados & Cache:** PostgreSQL 16, Redis 7 (`redis.asyncio`)
 * **Infraestrutura & CI/CD:** Docker, Docker Compose, GitHub Actions
-* **Qualidade & Testes:** Pytest (`100%` de cobertura contra banco PostgreSQL isolado), Ruff
+* **Qualidade & Testes:** Pytest (`100%` de cobertura contra PostgreSQL e Redis isolados), Ruff, `pre-commit`
 * **Front-end:** HTML5, CSS3, JavaScript (ES6+), Leaflet.js
 
 ### 🚀 Como Rodar Localmente
@@ -172,9 +188,12 @@ docker compose exec api python -m app.seed
 * **Documentação Interativa (Swagger UI):** `http://localhost:8000/docs`
 * **Endpoint Consolidado do Mapa:** `http://localhost:8000/courts/map`
 
-#### 3. Executar Linter e Testes Automatizados
+#### 3. Executar Linter, Pre-commit e Testes Automatizados
 ```bash
-docker compose exec api ruff check .
+# Validar lint e formatação
+pre-commit run --all-files
+
+# Executar testes com cobertura dentro do Docker
 docker compose exec api pytest -v --cov=app --cov-report=term-missing
 ```
 
@@ -183,6 +202,6 @@ docker compose exec api pytest -v --cov=app --cov-report=term-missing
 * **Documentação do Back-end:** [`backend/README.md`](backend/README.md)
 * **Documentação do Front-end:** [`frontend/README.md`](frontend/README.md)
 * **Guia de Integração e Contratos REST:** [`docs/guia_integracao_frontend.md`](docs/guia_integracao_frontend.md)
-* **Fluxo Git:** Branches criadas a partir da `main` (`feat/*`, `fix/*`, `docs/*`, `test/*`), **Conventional Commits** e **Pull Requests** validados automaticamente pelo GitHub Actions CI.
+* **Fluxo Git:** Branches criadas a partir da `main` (`feat/*`, `fix/*`, `docs/*`, `test/*`), **Conventional Commits**, hooks automáticos de `pre-commit` e **Pull Requests** validados automaticamente pelo GitHub Actions CI.
 
 <p align="right">(<a href="#top">Voltar ao topo</a>)</p>
