@@ -35,23 +35,42 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    environment:
-      - REDIS_URL=redis://redis:6379/0
+      rabbitmq:
+        condition: service_healthy
     networks:
       - radar_network
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
   
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: radar_quadras_worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./backend:/app
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - radar_network
+    command: python worker.py
+    
   redis:
     image: redis:7-alpine
     container_name: radar_redis
     restart: unless-stopped
+    env_file:
+      - .env
     ports:
       - "6379:6379"
-    command: redis-server --appendonly yes
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping"]
       interval: 15s
       timeout: 3s
       retries: 5
@@ -59,9 +78,30 @@ services:
     networks:
       - radar_network
 
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: radar_rabbitmq
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - radar_network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
 volumes:
   postgres_data:
   redis_data:
+  rabbitmq_data:
 
 networks:
   radar_network:

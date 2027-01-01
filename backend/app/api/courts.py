@@ -14,6 +14,7 @@ from app.schemas.checkin import CheckInCreate, CheckInResponse, CourtStatusRespo
 from app.schemas.court import CourtCreate, CourtMapResponse, CourtResponse
 from app.schemas.report import ReportCreate, ReportResponse
 from app.services import checkin_service, report_service
+from app.services.queue import publish_report_created
 
 router = APIRouter(prefix="/courts", tags=["Quadras"])
 
@@ -208,6 +209,10 @@ async def create_court_report(
             detail=f"Quadra com id {court_id} não encontrada.",
         )
     report = report_service.create_report(db=db, court_id=court_id, payload=payload)
+    try:
+        publish_report_created(report_id=report.id, court_id=court_id)
+    except Exception as err:
+        print(f"Erro: {err}")
     await redis.delete("courts:map:all:all")
 
     return report
